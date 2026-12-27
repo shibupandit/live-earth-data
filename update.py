@@ -80,7 +80,7 @@ def storms():
 
 
 def fires():
-    return {"rows": [dict(title=t, date=g[-1]["date"][:10], lon=g[-1]["coordinates"][0], lat=g[-1]["coordinates"][1]) for t, g in eonet("category=wildfires&status=all&days=14&limit=40")]}
+    return {"rows": [dict(title=re.sub(r"\s+\d{5,}$", "", t), date=g[-1]["date"][:10], lon=g[-1]["coordinates"][0], lat=g[-1]["coordinates"][1]) for t, g in eonet("category=wildfires&status=all&days=14&limit=40")]}
 
 
 def ice():
