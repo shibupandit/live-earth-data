@@ -97,12 +97,30 @@ def rivers():
     return {"rows": rows}
 
 
+OLD = {}
+SATS = (("landsat", 39084), ("terra", 25994), ("icesat", 43613), ("sentinel", 46984), ("fermi", 33053))
+
+
 def space():
-    out = {}
+    old, out = OLD.get("space") or {}, {}
+    def get(k, n):
+        try:
+            d = J(f"https://tle.ivanstanojevic.me/api/tle/{n}")
+            if len(d["line1"]) == 69 and len(d["line2"]) == 69:
+                out[k] = [d["line1"], d["line2"]]
+        except Exception:
+            if k == "iss":
+                raise
+            if k in old:
+                out[k] = old[k]
     for k, n in (("iss", 25544), ("css", 48274), ("hst", 20580)):
-        d = J(f"https://tle.ivanstanojevic.me/api/tle/{n}")
-        if len(d["line1"]) == 69 and len(d["line2"]) == 69:
-            out[k] = [d["line1"], d["line2"]]
+        get(k, n)
+    if old.get("sats_at", "") > iso(NOW - dt.timedelta(hours=8)) and all(k in old for k, _ in SATS):  # satellites that never steer much: three times a day is plenty
+        out.update({k: old[k] for k, _ in SATS}, sats_at=old["sats_at"])
+    else:
+        for k, n in SATS:
+            get(k, n)
+        out["sats_at"] = iso(NOW)
     return out
 
 
@@ -209,6 +227,7 @@ JOBS = [month, countries, weather, sea, quakes, storms, fires, ice, rivers, spac
 
 
 def run(f, old):
+    OLD[f.__name__] = old
     if f is asteroid and old.get("day") == INDIA:  # once a day is enough, and DEMO_KEY has a small allowance
         return f.__name__, old, None
     if f is countries and old.get("at", "") > iso(NOW - dt.timedelta(days=7)):  # yearly figures: once a week is plenty
