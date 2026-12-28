@@ -9,7 +9,9 @@ from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 os.environ.update(AWS_NO_SIGN_REQUEST="YES", GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_HTTP_MAX_RETRY="4", GDAL_HTTP_RETRY_DELAY="2", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif", VSI_CACHE="TRUE")
 OUT = sys.argv[1]; ix = json.load(open(sys.argv[2])); tiles = [tuple(map(int, t.split("-"))) for t in ix["tiles"]]
-if len(sys.argv) > 3:   # only the squares not collected before, shared between several machines: ground.py out index.json have.txt part parts
+FILL = len(sys.argv) == 4   # only the squares in a list, with more scenes to choose from: ground.py out index.json fill.txt
+if FILL: tiles = [tuple(map(int, t.split("-"))) for t in open(sys.argv[3]).read().split()]
+if len(sys.argv) > 4:   # only the squares not collected before, shared between several machines: ground.py out index.json have.txt part parts
     have = set(open(sys.argv[3]).read().split()); part, parts = int(sys.argv[4]), int(sys.argv[5]); new = [t for t in tiles if "%d-%d" % t not in have]
     rows = sorted({(x // 4, y // 4) for x, y in new}); mine = set(rows[len(rows) * part // parts:len(rows) * (part + 1) // parts]); tiles = [(x, y) for x, y in new if (x // 4, y // 4) in mine]; print("squares", len(tiles), "of", len(new), flush=True)
 N = 4096; HALF = 20037508.342789244; SPAN = 2 * HALF / N
@@ -25,16 +27,16 @@ def ask(box, dates, cloud):
 lon = lambda x: x / N * 360 - 180; lat = lambda y: math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / N))))
 box = [lon(min(x for x, y in tiles)), lat(max(y for x, y in tiles) + 1), lon(max(x for x, y in tiles) + 1), lat(min(y for x, y in tiles))]; found = []
 for season in ("2026-11-01T00:00:00Z/2026-12-28T00:00:00Z", "2025-11-01T00:00:00Z/2026-03-15T00:00:00Z", "2024-11-01T00:00:00Z/2025-03-15T00:00:00Z"):
-    found += [(season, f) for f in ask(box, season, 12)]
+    found += [(season, f) for f in ask(box, season, 45 if FILL else 12)]
 print("scenes", len(found), flush=True)
 grid = {}
 for s, f in found:
     p = f["properties"]; g = p.get("grid:code") or p.get("s2:mgrs_tile"); g and grid.setdefault(g, []).append(f)
 def rank(f):  # clear and complete first, then new
     p = f["properties"]; age = 2026.99 - (int(p["datetime"][:4]) + int(p["datetime"][5:7]) / 12); return p["eo:cloud_cover"] * 1.0 + p.get("s2:nodata_pixel_percentage", 0) * .25 + age * 1.2
-picks = {g: sorted(L, key=rank)[:4] for g, L in grid.items()}
+picks = {g: sorted(L, key=rank)[:14 if FILL else 4] for g, L in grid.items()}
 for g, L in sorted(picks.items()): print(g, [(f["properties"]["datetime"][:10], round(f["properties"]["eo:cloud_cover"], 1), round(f["properties"].get("s2:nodata_pixel_percentage", 0))) for f in L], flush=True)
-order = [f for i in range(4) for g in sorted(picks) for f in picks[g][i:i + 1]]
+order = [f for i in range(14 if FILL else 4) for g in sorted(picks) for f in picks[g][i:i + 1]]
 def bounds(x, y, n=1): return (-HALF + x * SPAN, HALF - (y + n) * SPAN, -HALF + (x + n) * SPAN, HALF - y * SPAN)
 def lonlat(x, y): return x / N * 360 - 180, math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / N))))
 used = set()
@@ -58,7 +60,9 @@ def block(b):
     for x, y in want:
         p = im[(y - Y * B) * px:(y - Y * B + 1) * px, (x - X * B) * px:(x - X * B + 1) * px]; Image.fromarray(p).save(f"{OUT}/{x}-{y}.webp", quality=92, method=4)
     return b, im[::16, ::16].copy(), float(hole.mean())
-x0, y0, n = ix["over"]; over = np.zeros((n * 64, n * 64, 3), "u1"); blocks = sorted({(x // B, y // B) for x, y in tiles}); print("blocks", len(blocks), flush=True); t0 = time.time()
+x0, y0, n = ix["over"]
+if FILL: x0, y0 = x0 - 4, y0 - 4; n += 16
+over = np.zeros((n * 64, n * 64, 3), "u1"); blocks = sorted({(x // B, y // B) for x, y in tiles}); print("blocks", len(blocks), flush=True); t0 = time.time()
 with ThreadPoolExecutor(4) as ex:
     for i, ((X, Y), im, hole) in enumerate(ex.map(block, blocks)):
         for r in range(im.shape[0]):
