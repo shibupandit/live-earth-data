@@ -191,11 +191,27 @@ def tides():
     return {"rows": rows}
 
 
-JOBS = [weather, sea, quakes, storms, fires, ice, rivers, space, aurora, sun, launches, asteroid, volcanoes, meteors, hazards, flights, tsunami, tides]
+def month():  # every quake of magnitude 4.5 and up in the last 30 days, one short line each
+    d = J("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_month.geojson")
+    return {"rows": ["%.2f,%.2f,%.1f,%d,%d" % (*f["geometry"]["coordinates"][:2], f["properties"]["mag"], round(f["geometry"]["coordinates"][2] or 0), f["properties"]["time"] // 60000) for f in d["features"] if num(f["properties"]["mag"])]}
+
+
+def countries():  # World Bank, CC BY 4.0: newest value and its year for each country
+    out = {}
+    for k, code in (("pop", "SP.POP.TOTL"), ("gdp", "NY.GDP.PCAP.CD"), ("co2", "EN.GHG.CO2.PC.CE.AR5")):
+        for r in J(f"https://api.worldbank.org/v2/country/all/indicator/{code}?format=json&mrnev=1&per_page=400")[1]:
+            if num(r["value"]) is not None and r["countryiso3code"]:
+                out.setdefault(r["countryiso3code"], {})[k] = [round(r["value"]) if k != "co2" else round(r["value"], 2), int(r["date"])]
+    return {"by": out}
+
+
+JOBS = [month, countries, weather, sea, quakes, storms, fires, ice, rivers, space, aurora, sun, launches, asteroid, volcanoes, meteors, hazards, flights, tsunami, tides]
 
 
 def run(f, old):
     if f is asteroid and old.get("day") == INDIA:  # once a day is enough, and DEMO_KEY has a small allowance
+        return f.__name__, old, None
+    if f is countries and old.get("at", "") > iso(NOW - dt.timedelta(days=7)):  # yearly figures: once a week is plenty
         return f.__name__, old, None
     try:
         d = f()

@@ -1,33 +1,46 @@
 name: Update data
+# GitHub starts scheduled runs late and skips many of them. So each run stays on and collects every 30 minutes for about 5 hours,
+# and a scheduled run that arrives meanwhile waits in line and takes over when this one ends.
 on:
   schedule:
     - cron: "7,37 * * * *"
   workflow_dispatch:
   push:
     branches: [main]
+    paths: [update.py, .github/workflows/update.yml]
 permissions:
   contents: write
   actions: write
 concurrency:
   group: update
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
-      - name: Collect the data
-        run: |
-          git fetch -q --depth 1 origin data && git show FETCH_HEAD:feed.json > /tmp/prev.json || echo '{}' > /tmp/prev.json
-          mkdir -p /tmp/out
-          python3 update.py /tmp/prev.json /tmp/out/feed.json
-      - name: Save it on the data branch
-        run: |
-          cd /tmp/out && git init -q -b data
-          git config user.name "live-earth-data" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add feed.json && git commit -qm "Data $(date -u +%FT%RZ)"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
       - name: Keep the timer on (GitHub pauses it after 60 quiet days)
         run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/update.yml/enable" || true
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Collect every 30 minutes
+        env:
+          REMOTE: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+        run: |
+          git fetch -q --depth 1 origin data && git show FETCH_HEAD:feed.json > /tmp/prev.json || echo '{}' > /tmp/prev.json
+          save() {
+            rm -rf /tmp/out && mkdir -p /tmp/out
+            timeout 480 python3 update.py /tmp/prev.json /tmp/out/feed.json || return 1
+            cp /tmp/out/feed.json /tmp/prev.json
+            cd /tmp/out && git init -q -b data
+            git config user.name "live-earth-data" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add feed.json && git commit -qm "Data $(date -u +%FT%RZ)" && git push -qf "$REMOTE" data
+          }
+          good=0
+          for i in $(seq 1 10); do
+            start=$(date +%s); echo "Round $i, $(date -u +%RZ)"
+            if (save); then good=1; else echo "This round did not save; the last good copy stays."; fi
+            [ "$i" = 10 ] || sleep $(( 1800 - ($(date +%s) - start) ))
+          done
+          [ "$good" = 1 ]
