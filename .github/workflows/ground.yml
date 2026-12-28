@@ -1,0 +1,23 @@
+name: Collect satellite ground
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [ground.py]
+permissions:
+  contents: write
+jobs:
+  ground:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q rasterio pillow numpy
+      - run: |
+          git fetch -q --depth 1 origin streets && git show FETCH_HEAD:index.json > /tmp/index.json
+          mkdir -p /tmp/out && python3 ground.py /tmp/out /tmp/index.json && du -sh /tmp/out
+      - run: |
+          cd /tmp/out && git init -q -b ground
+          git config user.name "live-earth-data" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -qm "Satellite ground of West Bengal, contains modified Copernicus Sentinel data"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ground
