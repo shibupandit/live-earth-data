@@ -9,31 +9,6 @@ permissions:
 env:
   REMOTE: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
 jobs:
-  streets:
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get install -yqq osmium-tool && pip install -q osmium shapely numpy
-      - run: |
-          curl -sSfL -o /tmp/zone.pbf https://download.geofabrik.de/asia/india/eastern-zone-latest.osm.pbf && ls -la /tmp/zone.pbf
-          osmium tags-filter /tmp/zone.pbf r/ISO3166-2=IN-WB,IN-JH,IN-OD,IN-OR -o /tmp/b.pbf && osmium export /tmp/b.pbf --geometry-types=polygon -f geojson -o /tmp/b.geojson
-          python3 - <<'P'
-          import json
-          from shapely.geometry import shape, mapping
-          from shapely.ops import unary_union
-          F = [f for f in json.load(open('/tmp/b.geojson'))['features'] if f['properties'].get('ISO3166-2', '')[:3] == 'IN-' and f['properties'].get('boundary') == 'administrative']
-          print([(f['properties'].get('name:en') or f['properties'].get('name'), round(shape(f['geometry']).area, 2)) for f in F]); assert len(F) >= 3
-          g = unary_union([shape(f['geometry']).buffer(0) for f in F] + [shape(json.load(open('west-bengal.geojson'))['geometry']).buffer(0)]).buffer(.004).simplify(.002); print(g.geom_type, g.bounds)
-          json.dump({'type': 'Feature', 'properties': {}, 'geometry': mapping(g)}, open('/tmp/area.geojson', 'w'))
-          json.dump([{'name': f['properties'].get('name:en') or f['properties'].get('name'), 'shape': mapping(shape(f['geometry']).simplify(.004))} for f in F], open('/tmp/states.json', 'w'))
-          P
-          osmium extract -p /tmp/area.geojson -s smart /tmp/zone.pbf -o /tmp/area.osm.pbf && ls -la /tmp/area.osm.pbf; free -g | head -2
-          mkdir -p /tmp/out && python3 streets.py /tmp/area.osm.pbf /tmp/out && cp /tmp/states.json /tmp/out/ && du -sh /tmp/out
-      - run: |
-          cd /tmp/out && git init -q -b streets3
-          git config user.name "live-earth-data" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add . && git commit -qm "Street map of West Bengal, Jharkhand and Odisha, OpenStreetMap contributors (ODbL)" && git push -qf "$REMOTE" streets3
   fill:
     runs-on: ubuntu-latest
     timeout-minutes: 120

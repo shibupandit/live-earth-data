@@ -34,9 +34,13 @@ for s, f in found:
     p = f["properties"]; g = p.get("grid:code") or p.get("s2:mgrs_tile"); g and grid.setdefault(g, []).append(f)
 def rank(f):  # clear and complete first, then new
     p = f["properties"]; age = 2026.99 - (int(p["datetime"][:4]) + int(p["datetime"][5:7]) / 12); return p["eo:cloud_cover"] * 1.0 + p.get("s2:nodata_pixel_percentage", 0) * .25 + age * 1.2
-picks = {g: sorted(L, key=rank)[:14 if FILL else 4] for g, L in grid.items()}
+def passes(L):  # the clearest few of every satellite pass, so that strips missed by one are covered by another
+    by = {}
+    for f in sorted(L, key=lambda f: f["properties"]["eo:cloud_cover"]): by.setdefault((f["properties"].get("s2:product_uri") or f["id"]).split("_R")[-1][:3], []).append(f)
+    return sorted((f for q in by.values() for f in q[:5]), key=rank)
+picks = {g: passes(L) if FILL else sorted(L, key=rank)[:4] for g, L in grid.items()}
 for g, L in sorted(picks.items()): print(g, [(f["properties"]["datetime"][:10], round(f["properties"]["eo:cloud_cover"], 1), round(f["properties"].get("s2:nodata_pixel_percentage", 0))) for f in L], flush=True)
-order = [f for i in range(14 if FILL else 4) for g in sorted(picks) for f in picks[g][i:i + 1]]
+order = [f for i in range(40 if FILL else 4) for g in sorted(picks) for f in picks[g][i:i + 1]]
 def bounds(x, y, n=1): return (-HALF + x * SPAN, HALF - (y + n) * SPAN, -HALF + (x + n) * SPAN, HALF - y * SPAN)
 def lonlat(x, y): return x / N * 360 - 180, math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / N))))
 used = set()
