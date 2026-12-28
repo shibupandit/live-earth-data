@@ -9,6 +9,9 @@ from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 os.environ.update(AWS_NO_SIGN_REQUEST="YES", GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_HTTP_MAX_RETRY="4", GDAL_HTTP_RETRY_DELAY="2", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif", VSI_CACHE="TRUE")
 OUT = sys.argv[1]; ix = json.load(open(sys.argv[2])); tiles = [tuple(map(int, t.split("-"))) for t in ix["tiles"]]
+if len(sys.argv) > 3:   # only the squares not collected before, shared between several machines: ground.py out index.json have.txt part parts
+    have = set(open(sys.argv[3]).read().split()); part, parts = int(sys.argv[4]), int(sys.argv[5]); new = [t for t in tiles if "%d-%d" % t not in have]
+    rows = sorted({(x // 4, y // 4) for x, y in new}); mine = set(rows[len(rows) * part // parts:len(rows) * (part + 1) // parts]); tiles = [(x, y) for x, y in new if (x // 4, y // 4) in mine]; print("squares", len(tiles), "of", len(new), flush=True)
 N = 4096; HALF = 20037508.342789244; SPAN = 2 * HALF / N
 API = "https://earth-search.aws.element84.com/v1/search"
 def ask(box, dates, cloud):
@@ -19,7 +22,8 @@ def ask(box, dates, cloud):
         n = [l for l in d.get("links", []) if l["rel"] == "next"]
         if not n or not d["features"]: return out
         body = n[0]["body"]
-box = [85.7, 21.4, 90.0, 27.4]; found = []
+lon = lambda x: x / N * 360 - 180; lat = lambda y: math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / N))))
+box = [lon(min(x for x, y in tiles)), lat(max(y for x, y in tiles) + 1), lon(max(x for x, y in tiles) + 1), lat(min(y for x, y in tiles))]; found = []
 for season in ("2026-11-01T00:00:00Z/2026-12-28T00:00:00Z", "2025-11-01T00:00:00Z/2026-03-15T00:00:00Z", "2024-11-01T00:00:00Z/2025-03-15T00:00:00Z"):
     found += [(season, f) for f in ask(box, season, 12)]
 print("scenes", len(found), flush=True)
@@ -33,6 +37,7 @@ for g, L in sorted(picks.items()): print(g, [(f["properties"]["datetime"][:10], 
 order = [f for i in range(4) for g in sorted(picks) for f in picks[g][i:i + 1]]
 def bounds(x, y, n=1): return (-HALF + x * SPAN, HALF - (y + n) * SPAN, -HALF + (x + n) * SPAN, HALF - y * SPAN)
 def lonlat(x, y): return x / N * 360 - 180, math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / N))))
+used = set()
 B = 4  # work on blocks of 4 x 4 tiles
 def block(b):
     X, Y = b; want = [(x, y) for x, y in tiles if x // B == X and y // B == Y]; px = 1024; w = B * px; bb = bounds(X * B, Y * B, B); t = from_bounds(*bb, w, w)
@@ -49,6 +54,7 @@ def block(b):
         ok = hole & (d.max(0) > 0) & (d.min(0) < 250); img[:, ok] = d[:, ok]; hole &= ~ok
         if not hole.any(): break
     im = img.transpose(1, 2, 0)
+    used.update(f["id"] for f in order if f["bbox"][0] < c[0] and f["bbox"][2] > a[0] and f["bbox"][1] < a[1] and f["bbox"][3] > c[1])
     for x, y in want:
         p = im[(y - Y * B) * px:(y - Y * B + 1) * px, (x - X * B) * px:(x - X * B + 1) * px]; Image.fromarray(p).save(f"{OUT}/{x}-{y}.webp", quality=92, method=4)
     return b, im[::16, ::16].copy(), float(hole.mean())
@@ -62,3 +68,4 @@ with ThreadPoolExecutor(4) as ex:
                 if b > a: over[q, a:b] = im[r, a - (X * B - x0) * 64:b - (X * B - x0) * 64]
         if i % 10 == 0 or hole > .02: print(i, X, Y, "empty", round(hole, 3), int(time.time() - t0), "s", flush=True)
 Image.fromarray(over).save(f"{OUT}/overview.webp", quality=94)
+open(f"{OUT}/scenes.txt", "w").write("\n".join(sorted(used)))

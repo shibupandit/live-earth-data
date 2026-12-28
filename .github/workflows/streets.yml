@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [streets.py]
+    paths: [.github/workflows/streets.yml-off]
 permissions:
   contents: write
 jobs:

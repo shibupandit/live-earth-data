@@ -1,4 +1,4 @@
-"""Street map tiles for West Bengal from OpenStreetMap (ODbL, credit: OpenStreetMap contributors), cut from Geofabrik's daily extract.
+"""Street map tiles for West Bengal, Jharkhand and Odisha from OpenStreetMap (ODbL, credit: OpenStreetMap contributors), cut from Geofabrik's daily extract.
 usage: streets.py area.osm.pbf outdir      One small binary file per tile, plus one overview for looking from far."""
 import sys, json, math, struct, collections, re
 import osmium, shapely
@@ -135,5 +135,5 @@ for c, g, n in areas:
 for c, px, py, n, pop in points:
     if c <= 1 or c == 11: q = k.pts([(px, py)])[0]; k.P += [c, q[0], q[1], k.name(n), pop]
 size = k.save(f"{OUT}/overview.bin")
-json.dump({"z": Z, "over": [x0, y0, span], "tiles": sorted(index), "credit": "OpenStreetMap contributors, ODbL", "area": "West Bengal"}, open(f"{OUT}/index.json", "w"), separators=(",", ":"))
+json.dump({"z": Z, "over": [x0, y0, span], "tiles": sorted(index), "credit": "OpenStreetMap contributors, ODbL", "area": "West Bengal, Jharkhand and Odisha"}, open(f"{OUT}/index.json", "w"), separators=(",", ":"))
 print("tiles", len(index), "MB", sum(index.values()) / 1e6, "overview", size, "largest", sorted(index.items(), key=lambda t: -t[1])[:6])

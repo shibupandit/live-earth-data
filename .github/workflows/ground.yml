@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [ground.py]
+    paths: [.github/workflows/ground.yml-off]
 permissions:
   contents: write
 jobs:
