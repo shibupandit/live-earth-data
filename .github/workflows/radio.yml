@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: mkdir -p /tmp/out && python3 radio.py /tmp/out/radio.json && ls -la /tmp/out
+      - run: mkdir -p /tmp/out && python3 radio.py /tmp/out/radio.json && gzip -9n /tmp/out/radio.json && mv /tmp/out/radio.json.gz /tmp/out/radio.gz && ls -la /tmp/out
       - run: |
           cd /tmp/out && git init -q -b radio
           git config user.name "live-earth-data" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
