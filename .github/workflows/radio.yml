@@ -1,0 +1,22 @@
+name: Collect radio stations
+on:
+  schedule:
+    - cron: "20 3 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [radio.py, .github/workflows/radio.yml]
+permissions:
+  contents: write
+jobs:
+  radio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p /tmp/out && python3 radio.py /tmp/out/radio.json && ls -la /tmp/out
+      - run: |
+          cd /tmp/out && git init -q -b radio
+          git config user.name "live-earth-data" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -qm "Radio stations, Radio Browser (public domain)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" radio
